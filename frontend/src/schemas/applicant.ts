@@ -148,6 +148,8 @@ export const applicantProfileUpdateSchema = z.object({
   tgl_bayar_bpjs_pra: z.string().nullable().optional(),
   tgl_bayar_bpjs_purna: z.string().nullable().optional(),
   no_id_sisko: z.string().optional(),
+  siskop_username: z.string().max(150).optional(),
+  siskop_password: z.string().max(128, "Password SISKOP maksimal 128 karakter").optional(),
   disnaker: z.string().optional(),
   no_sip: z.string().optional(),
   no_jo: z.string().optional(),

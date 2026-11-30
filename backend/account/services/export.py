@@ -98,6 +98,8 @@ EXPORT_COLUMNS = [
     ("Tgl. Bayar BPJS Pra", "tgl_bayar_bpjs_pra"),
     ("Tgl. Bayar BPJS Purna", "tgl_bayar_bpjs_purna"),
     ("No. ID SISKO", "no_id_sisko"),
+    ("Username SISKOP", "siskop_username"),
+    ("Password SISKOP", "siskop_password"),
     ("Disnaker", "disnaker"),
     ("No. SIP", "no_sip"),
     ("No. JO", "no_jo"),
@@ -974,8 +976,12 @@ def generate_applicants_excel(applicants: Iterable[Any], request: Any = None) ->
                 value = _format_work_experiences(profile, request)
             else:
                 value = _get_nested_value(profile, field_path)
-            
+
             cell.value = value
+            if isinstance(value, str) and value.startswith("="):
+                # User-typed text (e.g. a SISKOP password) must stay literal,
+                # never become an Excel formula.
+                cell.data_type = "s"
         
         # Process document columns - each document type gets its own column
         documents = getattr(profile, "documents", None)

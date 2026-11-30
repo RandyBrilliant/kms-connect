@@ -145,6 +145,11 @@ class ApplicantProfile {
   final String? bankAccountHolder;
   final String? noRek;
 
+  // Data SISKOP (akun SISKOP2MI pelamar). Read from GET only; never put in
+  // toJson so the password is not echoed into other payloads.
+  final String? siskopUsername;
+  final String? siskopPassword;
+
   // Notes
   final String? notes;
 
@@ -158,7 +163,7 @@ class ApplicantProfile {
   final bool hasInterviewLamaran;
 
   /// Lulus interview (lamaran Diterima atau setelahnya): unlocks
-  /// post-interview documents and Data Rekening PMI.
+  /// post-interview documents, Data Rekening PMI and Data SISKOP.
   final bool hasLulusInterview;
 
   // Verification
@@ -245,6 +250,8 @@ class ApplicantProfile {
     this.bank,
     this.bankAccountHolder,
     this.noRek,
+    this.siskopUsername,
+    this.siskopPassword,
     this.notes,
     this.inboundTransportStageCosts,
     this.hasDiterimaLamaran = false,
@@ -377,6 +384,8 @@ class ApplicantProfile {
       bank: _str(json['bank']),
       bankAccountHolder: _str(json['bank_account_holder']),
       noRek: _str(json['no_rek']),
+      siskopUsername: _str(json['siskop_username']),
+      siskopPassword: _str(json['siskop_password']),
       notes: _str(json['notes']),
       inboundTransportStageCosts: inboundCosts,
       hasDiterimaLamaran: json['has_diterima_lamaran'] == true,

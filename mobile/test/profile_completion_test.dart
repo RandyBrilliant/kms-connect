@@ -8,6 +8,8 @@ ApplicantProfile _profile({
   String? bank,
   String? holder,
   String? noRek,
+  String? siskopUsername,
+  String? siskopPassword,
 }) =>
     ApplicantProfile(
       id: 1,
@@ -16,6 +18,8 @@ ApplicantProfile _profile({
       bank: bank,
       bankAccountHolder: holder,
       noRek: noRek,
+      siskopUsername: siskopUsername,
+      siskopPassword: siskopPassword,
       createdAt: DateTime(2026),
       updatedAt: DateTime(2026),
     );
@@ -54,5 +58,26 @@ void main() {
       needsBankAccount(_profile(bank: 'BRI', holder: 'SITI', noRek: '0021-01')),
       isTrue,
     );
+  });
+
+  group('Data SISKOP', () {
+    test('missing SISKOP prompts after lulus interview but never blocks', () {
+      final without = _profile();
+      final complete = _profile(siskopUsername: 'siti99', siskopPassword: 'x');
+      expect(needsSiskopAccount(without), isTrue);
+      expect(needsSiskopAccount(complete), isFalse);
+      expect(
+        evaluateProfileCompletion(without).sections,
+        evaluateProfileCompletion(complete).sections,
+      );
+    });
+
+    test('not prompted before lulus interview', () {
+      expect(needsSiskopAccount(_profile(lulusInterview: false)), isFalse);
+    });
+
+    test('username without password still prompts', () {
+      expect(needsSiskopAccount(_profile(siskopUsername: 'siti99')), isTrue);
+    });
   });
 }

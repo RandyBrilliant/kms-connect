@@ -183,6 +183,9 @@ export interface ApplicantProfile {
   tgl_bayar_bpjs_pra: string | null
   tgl_bayar_bpjs_purna: string | null
   no_id_sisko: string
+  /** Data SISKOP (akun SISKOP2MI pelamar). Password readable by backoffice; encrypted at rest. */
+  siskop_username: string
+  siskop_password: string
   disnaker: string
   no_sip: string
   no_jo: string

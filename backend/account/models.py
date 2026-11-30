@@ -15,7 +15,7 @@ from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import AbstractUser
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator
+from django.core.validators import MaxLengthValidator, RegexValidator
 from django.core.cache import cache
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -28,6 +28,7 @@ from .managers import (
     CustomUserManager,
 )
 from .document_specs import validate_document_file
+from .encrypted_fields import EncryptedTextField
 from .document_storage import private_document_storage
 from .inbound_transport_stages import (
     INBOUND_TRANSPORT_STAGE_CHOICES,
@@ -982,6 +983,21 @@ class ApplicantProfile(models.Model):
         max_length=100,
         blank=True,
         help_text=_("Nomor ID SISKO pelamar."),
+    )
+    # ---- Data SISKOP (akun SISKOP2MI yang dibuat pelamar; diisi setelah lulus interview) ----
+    siskop_username = models.CharField(
+        _("username SISKOP"),
+        max_length=150,
+        blank=True,
+    )
+    siskop_password = EncryptedTextField(
+        _("password SISKOP"),
+        blank=True,
+        default="",
+        validators=[MaxLengthValidator(128)],
+        help_text=_(
+            "Disimpan terenkripsi; staf perlu membacanya kembali sehingga tidak di-hash."
+        ),
     )
     disnaker = models.CharField(
         _("disnaker"),

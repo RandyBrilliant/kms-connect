@@ -168,3 +168,12 @@ bool needsBankAccount(ApplicantProfile? p) {
 
 bool hasCompleteBankAccount(ApplicantProfile p) =>
     _nonEmpty(p.bank) && _nonEmpty(p.bankAccountHolder) && _digitsOnly(p.noRek);
+
+/// Data SISKOP follows the same rules as [needsBankAccount].
+bool needsSiskopAccount(ApplicantProfile? p) {
+  if (p == null || !p.hasLulusInterview) return false;
+  return !hasCompleteSiskopAccount(p);
+}
+
+bool hasCompleteSiskopAccount(ApplicantProfile p) =>
+    _nonEmpty(p.siskopUsername) && _nonEmpty(p.siskopPassword);

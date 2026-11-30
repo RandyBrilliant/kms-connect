@@ -331,6 +331,8 @@ def generate_activity_applications_excel(
         offset = len(LAMARAN_EXPORT_COLUMNS)
         for col_idx, value in enumerate(pelamar_row, start=1):
             cell = dst_ws.cell(row=row_num, column=offset + col_idx, value=value)
+            if isinstance(value, str) and value.startswith("="):
+                cell.data_type = "s"  # keep user text literal (see export.py)
             cell.alignment = data_alignment
 
         row_num += 1

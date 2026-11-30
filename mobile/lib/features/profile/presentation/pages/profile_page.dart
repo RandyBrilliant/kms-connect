@@ -16,7 +16,7 @@ import '../../domain/models/applicant_profile.dart';
 import '../../domain/profile_completion.dart';
 
 /// Ask for Data Rekening PMI at most once per app session.
-bool _bankPromptShownThisSession = false;
+bool _postInterviewPromptShownThisSession = false;
 
 /// Professional profile page with modern Material Design 3 styling
 class ProfilePage extends ConsumerStatefulWidget {
@@ -119,9 +119,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     if (mounted) context.go('/login');
   }
 
-  void _maybePromptBankAccount(ApplicantProfile? profile) {
-    if (_bankPromptShownThisSession || !needsBankAccount(profile)) return;
-    _bankPromptShownThisSession = true;
+  void _maybePromptPostInterviewData(ApplicantProfile? profile) {
+    if (_postInterviewPromptShownThisSession) return;
+    final needsBank = needsBankAccount(profile);
+    final needsSiskop = needsSiskopAccount(profile);
+    if (!needsBank && !needsSiskop) return;
+    _postInterviewPromptShownThisSession = true;
+    final missing = [
+      if (needsBank) 'Data Rekening PMI (bank, nama penerima, nomor rekening)',
+      if (needsSiskop) 'Data SISKOP (username dan password)',
+    ].join(' dan ');
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final goEdit = await showDialog<bool>(
@@ -130,19 +137,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           icon: Icon(
-            Icons.account_balance_outlined,
+            needsBank ? Icons.account_balance_outlined : Icons.badge_outlined,
             color: AppColors.primaryDarkGreen,
           ),
           title: Text(
-            'Lengkapi Data Rekening',
+            needsBank && needsSiskop
+                ? 'Lengkapi Data Rekening & SISKOP'
+                : needsBank
+                    ? 'Lengkapi Data Rekening'
+                    : 'Lengkapi Data SISKOP',
             style: GoogleFonts.plusJakartaSans(
               fontWeight: FontWeight.w700,
               color: AppColors.textDark,
             ),
           ),
           content: Text(
-            'Selamat, Anda lulus interview! Mohon isi Data Rekening PMI '
-            '(bank, nama penerima, dan nomor rekening).',
+            'Selamat, Anda lulus interview! Mohon isi $missing.',
             style: GoogleFonts.plusJakartaSans(
               color: AppColors.textMedium,
             ),
@@ -177,7 +187,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
           ],
         ),
       );
-      if (goEdit == true && mounted) context.push('/profile/bank-account');
+      if (goEdit == true && mounted) {
+        context.push(needsBank ? '/profile/bank-account' : '/profile/siskop');
+      }
     });
   }
 
@@ -249,7 +261,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
     final medicalPdfState = ref.watch(medicalReferralPdfProvider);
 
     final profile = profileState.profile;
-    _maybePromptBankAccount(profile);
+    _maybePromptPostInterviewData(profile);
     final fullName = profile?.fullName?.isNotEmpty == true
         ? profile!.fullName!
         : authState.user?.fullName?.isNotEmpty == true
@@ -330,6 +342,19 @@ class _ProfilePageState extends ConsumerState<ProfilePage>
                                 ? null
                                 : 'Wajib',
                             onTap: () => context.push('/profile/bank-account'),
+                          ),
+                        if (profile?.hasLulusInterview == true)
+                          _ProfessionalMenuItem(
+                            icon: Icons.badge_outlined,
+                            color: const Color(0xFFF59E0B),
+                            title: 'Data SISKOP',
+                            subtitle: hasCompleteSiskopAccount(profile!)
+                                ? profile.siskopUsername!
+                                : 'Wajib diisi setelah lulus interview',
+                            badge: hasCompleteSiskopAccount(profile)
+                                ? null
+                                : 'Wajib',
+                            onTap: () => context.push('/profile/siskop'),
                           ),
                       ],
                     ),

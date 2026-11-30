@@ -15,6 +15,9 @@ BUKTI_PENYERAHAN_CODE = "bukti-penyerahan-dokumen"
 # Data Rekening PMI — pelamar may fill these once lulus interview (DITERIMA+),
 # even when the rest of the profile is locked (ACCEPTED).
 BANK_ACCOUNT_FIELDS = frozenset({"bank", "bank_account_holder", "no_rek"})
+# Data SISKOP — same unlock rule as Data Rekening.
+SISKOP_FIELDS = frozenset({"siskop_username", "siskop_password"})
+POST_INTERVIEW_PROFILE_FIELDS = BANK_ACCOUNT_FIELDS | SISKOP_FIELDS
 
 
 def applicant_has_interview_stage_lamaran(profile: ApplicantProfile) -> bool:

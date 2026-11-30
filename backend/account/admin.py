@@ -226,6 +226,16 @@ class ApplicantProfileAdmin(admin.ModelAdmin):
             },
         ),
         (
+            _("Data SISKOP"),
+            {
+                "fields": (
+                    "no_id_sisko",
+                    "siskop_username",
+                    "siskop_password",
+                ),
+            },
+        ),
+        (
             _("Verifikasi / seleksi"),
             {
                 "fields": (

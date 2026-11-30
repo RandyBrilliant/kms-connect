@@ -116,6 +116,10 @@ def build_caches(broker_url: str, *, debug: bool) -> dict:
 
 
 SECRET_KEY = require_secret_key(_env("SECRET_KEY", ""))
+# Fernet key(s) for reversible field encryption (account.encrypted_fields), e.g.
+# SISKOP password. Comma-separated; first encrypts, all decrypt (rotation).
+# Unset → derived from SECRET_KEY (rotating SECRET_KEY then loses those values).
+FIELD_ENCRYPTION_KEY = _env("FIELD_ENCRYPTION_KEY", "")
 DEBUG = debug_from_env(_env("DEBUG", "False"))
 
 ALLOWED_HOSTS = _env("ALLOWED_HOSTS", "").split(",") if _env("ALLOWED_HOSTS") else []

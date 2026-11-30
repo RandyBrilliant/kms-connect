@@ -251,6 +251,7 @@ export function ApplicantDetailPreviewDialog({
                     value={formatDate(profile.tgl_bayar_bpjs_purna)}
                   />
                   <FieldItem label="No ID SISKO" value={profile.no_id_sisko} />
+                  <FieldItem label="Username SISKOP" value={profile.siskop_username} />
                   <FieldItem label="Disnaker" value={profile.disnaker} />
                   <FieldItem label="No SIP" value={profile.no_sip} />
                   <FieldItem label="No JO" value={profile.no_jo} />

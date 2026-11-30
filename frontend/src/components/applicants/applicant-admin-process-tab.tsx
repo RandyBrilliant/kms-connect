@@ -24,6 +24,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/ui/password-input"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -114,6 +115,8 @@ type AdminProcessFormValues = {
   tgl_bayar_bpjs_pra: string
   tgl_bayar_bpjs_purna: string
   no_id_sisko: string
+  siskop_username: string
+  siskop_password: string
   disnaker: string
   no_sip: string
   no_jo: string
@@ -136,6 +139,8 @@ function toFormValues(p: ApplicantProfile): AdminProcessFormValues {
     tgl_bayar_bpjs_pra: p.tgl_bayar_bpjs_pra ?? "",
     tgl_bayar_bpjs_purna: p.tgl_bayar_bpjs_purna ?? "",
     no_id_sisko: p.no_id_sisko ?? "",
+    siskop_username: p.siskop_username ?? "",
+    siskop_password: p.siskop_password ?? "",
     disnaker: (() => {
       const stored = (p.disnaker ?? "").trim()
       if (stored) return stored.toUpperCase()
@@ -216,6 +221,8 @@ export function ApplicantAdminProcessTab({
   const g3 = compactLayout ? grid3Compact : grid3
   const g2 = grid2
 
+  const [showSiskopPassword, setShowSiskopPassword] = useState(false)
+
   const [inboundStageRows, setInboundStageRows] = useState<InboundStageCostFormRow[]>(() =>
     buildInboundStageCostRowsFromProfile(profile)
   )
@@ -259,6 +266,8 @@ export function ApplicantAdminProcessTab({
           tgl_bayar_bpjs_pra: value.tgl_bayar_bpjs_pra || null,
           tgl_bayar_bpjs_purna: value.tgl_bayar_bpjs_purna || null,
           no_id_sisko: value.no_id_sisko || "",
+          siskop_username: (value.siskop_username ?? "").trim(),
+          siskop_password: (value.siskop_password ?? "").trim(),
           disnaker: (value.disnaker ?? "").trim().toUpperCase(),
           no_sip: value.no_sip || "",
           no_jo: value.no_jo || "",
@@ -427,7 +436,7 @@ export function ApplicantAdminProcessTab({
       <ProcessSectionCard
         icon={BadgeCheck}
         title="SISKO, Disnaker, SIP & JO"
-        description="Nomor referensi administrasi penempatan (ID SISKO, Disnaker, SIP, dan JO)."
+        description="Nomor referensi administrasi penempatan (ID SISKO, akun SISKOP, Disnaker, SIP, dan JO). Akun SISKOP diisi pelamar di aplikasi setelah lulus interview."
         compactLayout={compactLayout}
       >
         <FieldGroup>
@@ -443,6 +452,40 @@ export function ApplicantAdminProcessTab({
                     disabled={isSubmitting}
                   />
                   <FieldError errors={field.state.meta.errors as any} />
+                </Field>
+              )}
+            </form.Field>
+            <form.Field name="siskop_username">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor={field.name}>Username SISKOP</FieldLabel>
+                  <Input
+                    id={field.name}
+                    value={field.state.value}
+                    onChange={(e) => field.handleChange(e.target.value)}
+                    disabled={isSubmitting}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                  <FieldError errors={field.state.meta.errors as Array<{ message?: string } | undefined>} />
+                </Field>
+              )}
+            </form.Field>
+            <form.Field name="siskop_password">
+              {(field) => (
+                <Field>
+                  <FieldLabel htmlFor={field.name}>Password SISKOP</FieldLabel>
+                  <PasswordInput
+                    id={field.name}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    showPassword={showSiskopPassword}
+                    onToggleVisibility={() => setShowSiskopPassword((v) => !v)}
+                    disabled={isSubmitting}
+                    autoComplete="off"
+                  />
+                  <FieldError errors={field.state.meta.errors as Array<{ message?: string } | undefined>} />
                 </Field>
               )}
             </form.Field>
