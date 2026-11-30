@@ -9,6 +9,7 @@ Serializers untuk konten main app:
 from rest_framework import serializers
 from django.utils import timezone
 
+from account.models import UserRole
 from account.serializers import _staff_rujukan_display_name
 
 from .models import (
@@ -416,6 +417,26 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def _is_applicant_requester(self) -> bool:
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return bool(
+            user
+            and getattr(user, "is_authenticated", False)
+            and getattr(user, "role", None) == UserRole.APPLICANT
+        )
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # "Lulus pra-seleksi" is an internal admin mark (verified against Excel
+        # before announcing) — hide it from the applicant until they are moved on.
+        if self._is_applicant_requester():
+            if "pra_seleksi_passed" in data:
+                data["pra_seleksi_passed"] = None
+            if "pra_seleksi_passed_at" in data:
+                data["pra_seleksi_passed_at"] = None
+        return data
 
     def _applicant_profile_for_job_app(self, obj):
         # JobApplication.applicant is an ApplicantProfile FK (not CustomUser).

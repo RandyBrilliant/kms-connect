@@ -1255,6 +1255,9 @@ class ApplicationService:
         """
         Admin marks applicant as passed pra-seleksi (sub-status).
         Status stays PRA_SELEKSI until advanced to INTERVIEW.
+
+        Internal only: the applicant is not notified and does not see this
+        flag (see JobApplicationSerializer.to_representation).
         """
         actor_role = (
             "admin"
@@ -1298,42 +1301,11 @@ class ApplicationService:
             note=history_note,
         )
 
-        cls._notify_pra_seleksi_passed(application, note=history_note)
+        # No applicant notification here: "lulus pra-seleksi" is an internal
+        # admin mark (admins cross-check it against their Excel first). The
+        # applicant learns the result when moved to INTERVIEW / transferred,
+        # which notify via their own paths.
         return application
-
-    @classmethod
-    def _notify_pra_seleksi_passed(
-        cls,
-        application: JobApplication,
-        *,
-        note: str = "",
-    ) -> None:
-        from account.services.notification_dispatcher import (
-            build_application_context,
-            dispatch,
-        )
-        from account.services.notification_events import NotificationEvent
-
-        try:
-            user = application.applicant.user
-        except Exception:
-            return
-        if not user or not user.is_active:
-            return
-
-        ctx = build_application_context(application)
-        ctx["user_name"] = user.full_name or user.email
-        if note:
-            ctx["notes"] = note
-
-        dispatch(
-            event=NotificationEvent.APPLICATION_PRA_SELEKSI_PASSED,
-            user=user,
-            context=ctx,
-            action_url=f"/lamaran/{application.pk}",
-            action_label="Lihat Detail",
-            deduplicate=False,
-        )
 
     @classmethod
     @transaction.atomic
