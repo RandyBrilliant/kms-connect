@@ -1234,6 +1234,7 @@ class ApplicationService:
             pra_seleksi_passed=None,
             pra_seleksi_passed_at=None,
             pra_seleksi_passed_by=None,
+            pra_seleksi_passed_notified_at=None,
             updated_at=timezone.now(),
         )
         for app in applications:
@@ -1241,6 +1242,7 @@ class ApplicationService:
             app.pra_seleksi_passed = None
             app.pra_seleksi_passed_at = None
             app.pra_seleksi_passed_by = None
+            app.pra_seleksi_passed_notified_at = None
 
         return applications
 
@@ -1257,7 +1259,8 @@ class ApplicationService:
         Status stays PRA_SELEKSI until advanced to INTERVIEW.
 
         Internal only: the applicant is not notified and does not see this
-        flag (see JobApplicationSerializer.to_representation).
+        flag until an admin calls notify_pra_seleksi_passed()
+        (see JobApplicationSerializer.to_representation).
         """
         actor_role = (
             "admin"
@@ -1302,10 +1305,92 @@ class ApplicationService:
         )
 
         # No applicant notification here: "lulus pra-seleksi" is an internal
-        # admin mark (admins cross-check it against their Excel first). The
-        # applicant learns the result when moved to INTERVIEW / transferred,
-        # which notify via their own paths.
+        # admin mark (admins cross-check it against their Excel first). Admins
+        # announce it explicitly via notify_pra_seleksi_passed().
         return application
+
+    @classmethod
+    def notify_pra_seleksi_passed(
+        cls,
+        applications: list[JobApplication],
+        actor: "CustomUser",
+    ) -> tuple[list[JobApplication], list[dict]]:
+        """
+        Send the "Lulus Pra-Seleksi" notification to applicants an admin has
+        already marked passed, and record when it was sent. Once sent, the
+        applicant can also see the passed flag in the app.
+
+        Returns (notified, skipped). Already-notified applications are skipped
+        so pressing the button twice never double-sends.
+        """
+        actor_role = (
+            "admin"
+            if (actor.role in _ADMIN_ROLES or actor.is_superuser)
+            else "applicant"
+        )
+        if actor_role != "admin":
+            raise TransitionError(
+                "Hanya admin/staff yang dapat mengirim notifikasi pra-seleksi."
+            )
+
+        notified: list[JobApplication] = []
+        skipped: list[dict] = []
+        for app in applications:
+            if app.status != ApplicationStatus.PRA_SELEKSI or not app.pra_seleksi_passed:
+                skipped.append({
+                    "application_id": app.pk,
+                    "reason": "Pelamar belum ditandai diterima pra-seleksi.",
+                })
+                continue
+            if app.pra_seleksi_passed_notified_at:
+                skipped.append({
+                    "application_id": app.pk,
+                    "reason": "Notifikasi sudah pernah dikirim.",
+                })
+                continue
+
+            # Mark first (conditional update) so concurrent clicks can't double-send.
+            now = timezone.now()
+            claimed = JobApplication.objects.filter(
+                pk=app.pk, pra_seleksi_passed_notified_at__isnull=True
+            ).update(pra_seleksi_passed_notified_at=now, updated_at=now)
+            if not claimed:
+                skipped.append({
+                    "application_id": app.pk,
+                    "reason": "Notifikasi sudah pernah dikirim.",
+                })
+                continue
+            app.pra_seleksi_passed_notified_at = now
+            cls._dispatch_pra_seleksi_passed(app)
+            notified.append(app)
+        return notified, skipped
+
+    @classmethod
+    def _dispatch_pra_seleksi_passed(cls, application: JobApplication) -> None:
+        from account.services.notification_dispatcher import (
+            build_application_context,
+            dispatch,
+        )
+        from account.services.notification_events import NotificationEvent
+
+        try:
+            user = application.applicant.user
+        except Exception:
+            return
+        if not user or not user.is_active:
+            return
+
+        ctx = build_application_context(application)
+        ctx["user_name"] = user.full_name or user.email
+
+        dispatch(
+            event=NotificationEvent.APPLICATION_PRA_SELEKSI_PASSED,
+            user=user,
+            context=ctx,
+            action_url=f"/lamaran/{application.pk}",
+            action_label="Lihat Detail",
+            deduplicate=False,
+        )
 
     @classmethod
     @transaction.atomic

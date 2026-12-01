@@ -1,4 +1,4 @@
-"""Lulus pra-seleksi is an internal admin mark: no applicant notification, hidden from applicant API."""
+"""Lulus pra-seleksi is an internal admin mark until an admin sends the notification."""
 
 from unittest import mock
 
@@ -7,7 +7,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from account.models import ApplicantProfile, CustomUser, UserRole
-from main.models import ApplicationStatus, JobApplication, LowonganKerja
+from main.models import ApplicationStatus, JobApplication, LamaranBatch, LowonganKerja
 from main.services import ApplicationService
 
 
@@ -33,8 +33,12 @@ class PraSeleksiPassedInternalTests(TestCase):
             is_active=True,
         )
         self.job = LowonganKerja.objects.create(title="Operator", slug="operator-praseleksi")
+        self.batch = LamaranBatch.objects.create(job=self.job, name="Tahap 1")
         self.application = JobApplication.objects.create(
-            applicant=self.profile, job=self.job, status=ApplicationStatus.PRA_SELEKSI
+            applicant=self.profile,
+            job=self.job,
+            batch=self.batch,
+            status=ApplicationStatus.PRA_SELEKSI,
         )
 
     def test_mark_passed_does_not_notify_applicant(self):
@@ -78,3 +82,51 @@ class PraSeleksiPassedInternalTests(TestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertTrue(resp.json()["pra_seleksi_passed"])
         self.assertIsNotNone(resp.json()["pra_seleksi_passed_at"])
+
+    def _notify_url(self):
+        return reverse("main:batch-notify-pra-seleksi-passed", kwargs={"pk": self.batch.pk})
+
+    def test_notify_endpoint_sends_once_and_reveals_flag(self):
+        ApplicationService.mark_pra_seleksi_passed(self.application, self.admin)
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+
+        with mock.patch(
+            "account.services.notification_dispatcher.dispatch"
+        ) as dispatch_mock:
+            resp = admin_client.post(self._notify_url(), {}, format="json")
+            self.assertEqual(resp.status_code, 200, resp.content)
+            self.assertEqual(resp.json()["data"]["notified_count"], 1)
+            self.assertEqual(dispatch_mock.call_count, 1)
+
+            # Second press: nothing left to send.
+            resp2 = admin_client.post(
+                self._notify_url(),
+                {"application_ids": [self.application.pk]},
+                format="json",
+            )
+            self.assertEqual(resp2.json()["data"]["notified_count"], 0)
+            self.assertEqual(resp2.json()["data"]["skipped_count"], 1)
+            self.assertEqual(dispatch_mock.call_count, 1)
+
+        self.application.refresh_from_db()
+        self.assertIsNotNone(self.application.pra_seleksi_passed_notified_at)
+
+        applicant_client = APIClient()
+        applicant_client.force_authenticate(user=self.applicant_user)
+        item = applicant_client.get(reverse("main:applicant-me-applications-list")).json()[0]
+        self.assertTrue(item["pra_seleksi_passed"])
+
+    def test_notify_skips_unmarked_applicants(self):
+        admin_client = APIClient()
+        admin_client.force_authenticate(user=self.admin)
+        with mock.patch(
+            "account.services.notification_dispatcher.dispatch"
+        ) as dispatch_mock:
+            resp = admin_client.post(
+                self._notify_url(),
+                {"application_ids": [self.application.pk]},
+                format="json",
+            )
+        self.assertEqual(resp.json()["data"]["notified_count"], 0)
+        dispatch_mock.assert_not_called()

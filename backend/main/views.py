@@ -70,6 +70,7 @@ from .serializers import (
     ApplicationDocumentStepConfirmSerializer,
     BatchAdvanceToCohortSerializer,
     MarkPraSeleksiPassedSerializer,
+    NotifyPraSeleksiPassedSerializer,
     TransferPraSeleksiToInterviewSerializer,
     BulkApplicationTransitionSerializer,
     ApplicationTransitionSerializer,
@@ -872,6 +873,64 @@ class LamaranBatchViewSet(AuditedMixin, viewsets.ModelViewSet):
                     "failed": failed,
                 },
                 detail=f"{len(updated)} pelamar ditandai diterima pra-seleksi.",
+            )
+        )
+
+    @action(detail=True, methods=["post"], url_path="notify-pra-seleksi-passed")
+    def notify_pra_seleksi_passed(self, request, pk=None):
+        """
+        POST /api/batches/{id}/notify-pra-seleksi-passed/
+        Body: { "application_ids": [<id>, ...] (optional) }
+
+        Kirim notifikasi "Lulus Pra-Seleksi" ke pelamar yang sudah ditandai
+        diterima. Tanpa application_ids: semua yang belum dikirimi notifikasi.
+        Pelamar yang sudah dikirimi notifikasi dilewati.
+        """
+        batch = self._get_batch_for_action(pk)
+        serializer = NotifyPraSeleksiPassedSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                error_response(
+                    detail=_first_serializer_error_detail(serializer.errors) or "Data tidak valid.",
+                    code=ApiCode.VALIDATION_ERROR,
+                    errors=serializer.errors,
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        ids = serializer.validated_data.get("application_ids")
+        qs = batch.applications.select_related(
+            "applicant__user", "job__company", "batch", "interview_cohort"
+        )
+        if ids:
+            qs = qs.filter(pk__in=ids)
+        else:
+            qs = qs.filter(
+                status=ApplicationStatus.PRA_SELEKSI,
+                pra_seleksi_passed=True,
+                pra_seleksi_passed_notified_at__isnull=True,
+            )
+
+        try:
+            notified, skipped = ApplicationService.notify_pra_seleksi_passed(
+                applications=list(qs),
+                actor=request.user,
+            )
+        except TransitionError as e:
+            return Response(
+                error_response(detail=str(e), code=ApiCode.PERMISSION_DENIED),
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        return Response(
+            success_response(
+                data={
+                    "notified_count": len(notified),
+                    "skipped_count": len(skipped),
+                    "notified_ids": [a.pk for a in notified],
+                    "skipped": skipped,
+                },
+                detail=f"Notifikasi lulus pra-seleksi dikirim ke {len(notified)} pelamar.",
             )
         )
 

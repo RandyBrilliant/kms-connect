@@ -748,6 +748,15 @@ class JobApplication(models.Model):
         related_name="pra_seleksi_passed_applications",
         verbose_name=_("diterima pra-seleksi oleh"),
     )
+    pra_seleksi_passed_notified_at = models.DateTimeField(
+        _("notifikasi lulus pra-seleksi dikirim pada"),
+        null=True,
+        blank=True,
+        help_text=_(
+            "Waktu admin mengirim notifikasi lulus pra-seleksi ke pelamar. "
+            "Null = belum diumumkan (hasil masih internal, tidak terlihat pelamar)."
+        ),
+    )
     transferred_from = models.ForeignKey(
         "self",
         on_delete=models.SET_NULL,

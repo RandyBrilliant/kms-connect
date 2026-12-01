@@ -94,6 +94,8 @@ export interface JobApplication {
   /** Sub-status: admin marked passed pra-seleksi (still status PRA_SELEKSI until interview). */
   pra_seleksi_passed?: boolean | null
   pra_seleksi_passed_at?: string | null
+  /** When admin sent the "lulus pra-seleksi" notification. Null = not yet announced (internal). */
+  pra_seleksi_passed_notified_at?: string | null
   /** Set when closed as TRANSFERRED or opened from another lowongan. */
   transferred_from?: number | null
   transferred_to?: number | null

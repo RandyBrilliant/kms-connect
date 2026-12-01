@@ -359,6 +359,29 @@ export async function markBatchPraSeleksiPassed(
   return data.data
 }
 
+export interface NotifyPraSeleksiPassedResponse {
+  notified_count: number
+  skipped_count: number
+  notified_ids: number[]
+  skipped: Array<{ application_id: number; reason: string }>
+}
+
+/**
+ * POST /api/batches/{id}/notify-pra-seleksi-passed/
+ * Send the "Lulus Pra-Seleksi" notification to selected passed applicants,
+ * or (without ids) to every passed applicant not yet notified.
+ */
+export async function notifyBatchPraSeleksiPassed(
+  batchId: number,
+  input: { application_ids?: number[] } = {}
+): Promise<NotifyPraSeleksiPassedResponse> {
+  const { data } = await api.post<{ data: NotifyPraSeleksiPassedResponse }>(
+    `/api/batches/${batchId}/notify-pra-seleksi-passed/`,
+    input
+  )
+  return data.data
+}
+
 export interface TransferPraSeleksiToInterviewInput {
   target_job: number
   interview_cohort: number

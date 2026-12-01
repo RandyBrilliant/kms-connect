@@ -113,6 +113,7 @@ import {
   type ExportBatchExcelParams,
   advanceBatchToInterview,
   markBatchPraSeleksiPassed,
+  notifyBatchPraSeleksiPassed,
   moveApplicationsToBatch,
   transferBatchToInterview,
 } from "@/api/batches"
@@ -511,6 +512,7 @@ function BatchStatusTab({
   const [transferTargetJobId, setTransferTargetJobId] = useState<number | null>(null)
   const [transferCohortId, setTransferCohortId] = useState<number | null>(null)
   const [transferNote, setTransferNote] = useState("")
+  const [notifyDialogOpen, setNotifyDialogOpen] = useState(false)
 
   const { data: jobsForTransfer } = useJobsForQuickAssignQuery(
     transferDialogOpen
@@ -534,6 +536,7 @@ function BatchStatusTab({
       : NEXT_FORWARD[status]
   const canReject = isPendingPraSeleksiTab && CAN_REJECT.includes(status)
   const canMarkPassed = isPendingPraSeleksiTab
+  const canNotifyPassed = isPassedPraSeleksiTab
   const isManagedByCohort =
     status === "INTERVIEW" ||
     status === "DITERIMA" ||
@@ -621,6 +624,49 @@ function BatchStatusTab({
       const detail = (err as { response?: { data?: { detail?: string } } })
         ?.response?.data?.detail
       toast.error("Gagal menandai diterima pra-seleksi.", detail ?? "Coba lagi.")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // "Lulus pra-seleksi" stays internal until the admin announces it here.
+  // With a selection: notify the selected not-yet-notified applicants.
+  // Without one: notify every passed applicant in this batch not yet notified.
+  const unnotifiedIds = useMemo(
+    () =>
+      canNotifyPassed
+        ? apps.filter((a) => !a.pra_seleksi_passed_notified_at).map((a) => a.id)
+        : [],
+    [apps, canNotifyPassed]
+  )
+  const notifyTargetIds = useMemo(() => {
+    if (selected.size === 0) return unnotifiedIds
+    return unnotifiedIds.filter((id) => selected.has(id))
+  }, [selected, unnotifiedIds])
+
+  const runNotifyPassed = async () => {
+    if (!notifyTargetIds.length) return
+    setLoading(true)
+    try {
+      const result = await notifyBatchPraSeleksiPassed(
+        batchId,
+        selected.size > 0 ? { application_ids: notifyTargetIds } : {}
+      )
+      await queryClient.invalidateQueries({ queryKey: ["applications"] })
+      setSelected(new Set())
+      setNotifyDialogOpen(false)
+      if (result.notified_count > 0) {
+        toast.success(
+          `Notifikasi lulus pra-seleksi dikirim ke ${result.notified_count} pelamar.`
+        )
+      }
+      if (result.skipped_count > 0) {
+        toast.warning(`${result.skipped_count} pelamar dilewati (sudah dikirim / belum ditandai).`)
+      }
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })
+        ?.response?.data?.detail
+      toast.error("Gagal mengirim notifikasi.", detail ?? "Coba lagi.")
     } finally {
       setLoading(false)
     }
@@ -824,9 +870,11 @@ function BatchStatusTab({
     apps.length > 0 && !!(nextStatus || canReject || canMarkPassed || canCrossJobTransfer)
   const showDocProgressCol = status === "DITERIMA"
   const showCohortCol = isManagedByCohort
+  const showNotifiedCol = canNotifyPassed
   const tableColSpan =
     (showCheckboxCol ? 1 : 0) +
     7 +
+    (showNotifiedCol ? 1 : 0) +
     (showDocProgressCol ? 1 : 0) +
     (showCohortCol ? 1 : 0)
 
@@ -888,6 +936,12 @@ function BatchStatusTab({
                   </span>
                 ) : null}
               </span>
+            ) : canNotifyPassed ? (
+              <span>
+                {unnotifiedIds.length > 0
+                  ? `${unnotifiedIds.length} belum dikirimi notifikasi`
+                  : "Semua sudah dikirimi notifikasi"}
+              </span>
             ) : (
               <span>Pilih pelamar dulu</span>
             )}
@@ -901,6 +955,25 @@ function BatchStatusTab({
             >
               <IconChevronRight className="mr-1 size-4" />
               Pindahkan ke Sesi Interview
+            </Button>
+          )}
+          {canNotifyPassed && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="cursor-pointer"
+              disabled={notifyTargetIds.length === 0 || loading}
+              onClick={() => setNotifyDialogOpen(true)}
+              title={
+                selected.size > 0
+                  ? "Kirim notifikasi lulus ke pelamar terpilih yang belum dikirimi"
+                  : "Kirim notifikasi lulus ke semua pelamar yang belum dikirimi"
+              }
+            >
+              <IconBell className="mr-1 size-4" />
+              {selected.size > 0
+                ? `Kirim Notifikasi Lulus (${notifyTargetIds.length})`
+                : `Kirim Notifikasi Lulus ke Semua (${notifyTargetIds.length})`}
             </Button>
           )}
           {canMarkPassed && (
@@ -955,6 +1028,44 @@ function BatchStatusTab({
           )}
         </div>
       )}
+
+      {/* Confirm sending "lulus pra-seleksi" notification */}
+      <AlertDialog open={notifyDialogOpen} onOpenChange={setNotifyDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Kirim notifikasi lulus pra-seleksi?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-muted-foreground text-sm">
+                <p>
+                  <span className="font-medium text-foreground">
+                    {notifyTargetIds.length}
+                  </span>{" "}
+                  pelamar{selected.size > 0 ? " terpilih" : ""} akan menerima
+                  notifikasi (aplikasi &amp; email) bahwa mereka lulus pra-seleksi,
+                  dan status "Diterima Pra-Seleksi" akan terlihat di aplikasi mereka.
+                </p>
+                <p>
+                  Pastikan pengecekan internal sudah selesai. Notifikasi tidak bisa
+                  ditarik kembali. Pelamar yang sudah pernah dikirimi akan dilewati.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button" className="cursor-pointer" disabled={loading}>
+              Batal
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              className="cursor-pointer"
+              disabled={loading || notifyTargetIds.length === 0}
+              onClick={() => void runNotifyPassed()}
+            >
+              {loading ? "Mengirim..." : "Ya, kirim notifikasi"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Advance-to-cohort dialog */}
       <Dialog open={advanceDialogOpen} onOpenChange={setAdvanceDialogOpen}>
@@ -1193,6 +1304,9 @@ function BatchStatusTab({
               <TableHead>Rujukan</TableHead>
               <TableHead className="whitespace-nowrap">Konfirmasi hadir</TableHead>
               <TableHead className="whitespace-nowrap">Waktu konfirmasi</TableHead>
+              {showNotifiedCol && (
+                <TableHead className="whitespace-nowrap">Notifikasi lulus</TableHead>
+              )}
               {showCohortCol && <TableHead>Sesi Interview</TableHead>}
               {showDocProgressCol && <TableHead>Pengumpulan Dokumen</TableHead>}
               <TableHead>Tanggal Ditambahkan</TableHead>
@@ -1266,6 +1380,27 @@ function BatchStatusTab({
                       ? "—"
                       : formatDate(konfirmasi.waktuIso)}
                   </TableCell>
+                  {showNotifiedCol && (
+                    <TableCell className="text-sm whitespace-nowrap">
+                      {app.pra_seleksi_passed_notified_at ? (
+                        <div className="flex flex-col gap-0.5">
+                          <Badge
+                            variant="outline"
+                            className="w-fit border-green-600/40 bg-green-50 text-green-800 font-normal"
+                          >
+                            Terkirim
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {formatDate(app.pra_seleksi_passed_notified_at)}
+                          </span>
+                        </div>
+                      ) : (
+                        <Badge variant="secondary" className="font-normal">
+                          Belum dikirim
+                        </Badge>
+                      )}
+                    </TableCell>
+                  )}
                   {showCohortCol && (
                     <TableCell
                       className="text-sm"

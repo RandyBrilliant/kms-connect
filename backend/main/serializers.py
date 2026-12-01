@@ -325,6 +325,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             "pra_seleksi_confirmed_at",
             "pra_seleksi_passed",
             "pra_seleksi_passed_at",
+            "pra_seleksi_passed_notified_at",
             "transferred_from",
             "transferred_to",
             "transferred_at",
@@ -382,6 +383,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             "pra_seleksi_confirmed_at",
             "pra_seleksi_passed",
             "pra_seleksi_passed_at",
+            "pra_seleksi_passed_notified_at",
             "transferred_from",
             "transferred_to",
             "transferred_at",
@@ -430,12 +432,16 @@ class JobApplicationSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         # "Lulus pra-seleksi" is an internal admin mark (verified against Excel
-        # before announcing) — hide it from the applicant until they are moved on.
-        if self._is_applicant_requester():
-            if "pra_seleksi_passed" in data:
-                data["pra_seleksi_passed"] = None
-            if "pra_seleksi_passed_at" in data:
-                data["pra_seleksi_passed_at"] = None
+        # before announcing) — hide it from the applicant until an admin sends
+        # the notification (pra_seleksi_passed_notified_at).
+        if self._is_applicant_requester() and not instance.pra_seleksi_passed_notified_at:
+            for key in (
+                "pra_seleksi_passed",
+                "pra_seleksi_passed_at",
+                "pra_seleksi_passed_notified_at",
+            ):
+                if key in data:
+                    data[key] = None
         return data
 
     def _applicant_profile_for_job_app(self, obj):
@@ -1567,6 +1573,28 @@ class MarkPraSeleksiPassedSerializer(serializers.Serializer):
         ),
     )
     note = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+    def validate_application_ids(self, value):
+        if value is None:
+            return value
+        deduped = list(dict.fromkeys(value))
+        if len(deduped) > 500:
+            raise serializers.ValidationError("Maksimal 500 lamaran per permintaan.")
+        return deduped
+
+
+class NotifyPraSeleksiPassedSerializer(serializers.Serializer):
+    """Input for sending the "lulus pra-seleksi" notification."""
+
+    application_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=False,
+        help_text=(
+            "Subset opsional (default: semua pelamar lulus pra-seleksi di batch "
+            "yang belum dikirimi notifikasi). Maks. 500."
+        ),
+    )
 
     def validate_application_ids(self, value):
         if value is None:
