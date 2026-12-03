@@ -201,11 +201,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Install CocoaPods
-        run: |
-          cd ios
-          pod install --repo-update
-
       - name: Build release IPA
         # No --dart-define=API_BASE_URL — Env defaults to production.
         # Manual signing via ExportOptions.plist (team RLQHLFX576).
