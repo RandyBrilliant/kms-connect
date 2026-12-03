@@ -77,7 +77,7 @@ class NotificationService {
     );
 
     await _localNotifications.initialize(
-      initSettings,
+      settings: initSettings,
       onDidReceiveNotificationResponse: _onNotificationTapped,
     );
 
@@ -193,10 +193,10 @@ class NotificationService {
     if (Platform.isIOS && message.notification != null) return;
 
     await _localNotifications.show(
-      message.hashCode,
-      message.notification?.title ?? 'Notifikasi',
-      message.notification?.body ?? '',
-      const NotificationDetails(
+      id: message.hashCode,
+      title: message.notification?.title ?? 'Notifikasi',
+      body: message.notification?.body ?? '',
+      notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'kms_connect_channel',
           'KMS Connect Notifications',

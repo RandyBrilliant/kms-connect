@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -43,17 +44,20 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings();
     await plugin.initialize(
-      const InitializationSettings(android: androidSettings, iOS: iosSettings),
+      settings: const InitializationSettings(
+        android: androidSettings,
+        iOS: iosSettings,
+      ),
     );
 
     final title = message.data['title'] ?? 'KMS Connect';
     final body = message.data['body'] ?? 'Anda memiliki pesan baru';
 
     await plugin.show(
-      message.hashCode,
-      title,
-      body,
-      const NotificationDetails(
+      id: message.hashCode,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'kms_connect_channel',
           'KMS Connect Notifications',
@@ -87,38 +91,66 @@ void main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 50 * 1024 * 1024; // 50 MB
   PaintingBinding.instance.imageCache.maximumSize = 200; // max 200 decoded images
 
+  // Nothing below may keep the app on the native splash: every step is
+  // guarded and time-boxed so runApp() is always reached.
+
   // Initialize locale data for intl date formatting (e.g. 'id_ID')
-  await initializeDateFormatting('id_ID', null);
+  try {
+    await initializeDateFormatting('id_ID', null);
+  } catch (e) {
+    if (kDebugMode) debugPrint('Date formatting init failed: $e');
+  }
 
   // Initialize API client before Firebase / notifications — FCM registration calls Dio.
-  await ApiClient().initialize();
+  // ApiClient.initialize() builds Dio before any fallible work, so the client
+  // is usable even if this throws or times out.
+  try {
+    await ApiClient().initialize().timeout(const Duration(seconds: 8));
+  } catch (e) {
+    if (kDebugMode) debugPrint('ApiClient initialization failed: $e');
+  }
 
   // Initialize Firebase
+  var firebaseReady = false;
   try {
-    await initializeFirebaseApp();
+    await initializeFirebaseApp().timeout(const Duration(seconds: 8));
     // Register background message handler
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-    // Initialize notifications
-    await NotificationService().initialize();
+    firebaseReady = true;
   } catch (e) {
     if (kDebugMode) debugPrint('Firebase initialization failed: $e');
     // Continue without Firebase if initialization fails
   }
 
-  // All heavy init is done — remove the native splash.
-  FlutterNativeSplash.remove();
-
   // Set preferred orientations
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
+  try {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+  } catch (e) {
+    if (kDebugMode) debugPrint('Orientation lock failed: $e');
+  }
+
+  // All blocking init is done — remove the native splash.
+  FlutterNativeSplash.remove();
 
   runApp(
     const ProviderScope(
       child: MyApp(),
     ),
   );
+
+  // Notification setup shows the OS permission prompt, fetches the FCM token
+  // and calls the backend — none of that may delay the first frame, so it
+  // runs after runApp() and is never awaited.
+  if (firebaseReady) {
+    unawaited(
+      NotificationService().initialize().catchError((Object e) {
+        if (kDebugMode) debugPrint('Notification initialization failed: $e');
+      }),
+    );
+  }
 }
 
 class MyApp extends StatelessWidget {

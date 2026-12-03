@@ -20,7 +20,6 @@ class ApiClient {
 
   late final Dio _dio;
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),
@@ -66,26 +65,6 @@ class ApiClient {
   }
 
   Future<void> initialize() async {
-    // Probe Keychain availability — write+read a test value.
-    try {
-      await _secureStorage.write(key: '__probe__', value: 'ok');
-      final v = await _secureStorage.read(key: '__probe__');
-      if (v != 'ok') throw Exception('read-back mismatch');
-      await _secureStorage.delete(key: '__probe__');
-      // Drop leftover plaintext tokens from older builds that used the fallback.
-      await _clearPrefsTokens();
-    } catch (e) {
-      if (allowInsecureTokenFallback(debugMode: kDebugMode)) {
-        _useSharedPrefsFallback = true;
-        debugPrint(
-          'Keychain unavailable, using SharedPreferences fallback (debug only): $e',
-        );
-      } else {
-        _secureStorageUnavailable = true;
-        await _clearPrefsTokens();
-      }
-    }
-
     _dio = Dio(
       BaseOptions(
         baseUrl: Env.apiBaseUrl,
@@ -106,6 +85,26 @@ class ApiClient {
         debugMode: kDebugMode,
       ),
     );
+
+    // Probe Keychain availability — write+read a test value.
+    try {
+      await _secureStorage.write(key: '__probe__', value: 'ok');
+      final v = await _secureStorage.read(key: '__probe__');
+      if (v != 'ok') throw Exception('read-back mismatch');
+      await _secureStorage.delete(key: '__probe__');
+      // Drop leftover plaintext tokens from older builds that used the fallback.
+      await _clearPrefsTokens();
+    } catch (e) {
+      if (allowInsecureTokenFallback(debugMode: kDebugMode)) {
+        _useSharedPrefsFallback = true;
+        debugPrint(
+          'Keychain unavailable, using SharedPreferences fallback (debug only): $e',
+        );
+      } else {
+        _secureStorageUnavailable = true;
+        await _clearPrefsTokens();
+      }
+    }
 
     await _setupCache();
 

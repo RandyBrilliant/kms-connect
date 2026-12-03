@@ -17,7 +17,7 @@ const kPinnedApiHost = 'data.kms-connect.com';
 /// ```
 /// Add the new hash here, ship an app update, then let the old pin expire.
 const kLeafSpkiPins = <String>{
-  'ImqXEMXsiRR9Iqjr4L6AC+5ri1ua9jmJ8jnXF1vrXMQ=', // leaf, expires 2026-11-08
+  '+F2LFyhzIh+xFr1thvFK9dwWAcbT3/uCys8io+ZFlK0=', // leaf, expires 2027-01-06
 };
 
 /// Let's Encrypt ECDSA/RSA intermediates we currently accept as a rotation
