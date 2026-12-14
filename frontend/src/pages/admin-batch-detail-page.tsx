@@ -74,7 +74,7 @@ import { ApplicantAdminProcessDialog } from "@/components/applicants/applicant-a
 import { ApplicantDetailPreviewDialog } from "@/components/batches/applicant-detail-preview-dialog"
 import { BatchAssignDialog } from "@/components/batches/batch-assign-dialog"
 import { BatchSelectField } from "@/components/batches/batch-select-field"
-import { BatchSendMessageDialog } from "@/components/batches/batch-send-message-dialog"
+import { SendSelectedMessageDialog } from "@/components/announcements/send-selected-message-dialog"
 import { CohortSelectField } from "@/components/interview-cohorts/cohort-select-field"
 import {
   Dialog,
@@ -679,7 +679,10 @@ function BatchStatusTab({
   }
 
   const selectedApps = useMemo(
-    () => apps.filter((a) => selected.has(a.id)),
+    () =>
+      apps
+        .filter((a) => selected.has(a.id))
+        .map((a) => ({ id: a.id, name: a.applicant_name || a.applicant_email })),
     [apps, selected]
   )
 
@@ -1054,13 +1057,13 @@ function BatchStatusTab({
         </div>
       )}
 
-      <BatchSendMessageDialog
-        batchId={batchId}
+      <SendSelectedMessageDialog
+        target={{ kind: "batch", batchId }}
         recipients={selectedApps}
         open={messageDialogOpen}
         onOpenChange={setMessageDialogOpen}
         onSent={() => setSelected(new Set())}
-        useWhatsappTemplate={isPassedPraSeleksiTab}
+        template={isPassedPraSeleksiTab ? "pra_seleksi_passed" : undefined}
       />
 
       {/* Confirm sending "lulus pra-seleksi" notification */}

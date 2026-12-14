@@ -14,9 +14,11 @@ import {
   IconExternalLink,
   IconEye,
   IconFileSpreadsheet,
+  IconMessage,
   IconSearch,
 } from "@tabler/icons-react"
 
+import { SendSelectedMessageDialog } from "@/components/announcements/send-selected-message-dialog"
 import { ApplicantAdminProcessDialog } from "@/components/applicants/applicant-admin-process-dialog"
 import { ApplicantDetailPreviewDialog } from "@/components/batches/applicant-detail-preview-dialog"
 import { ApplicationStatusBadge } from "@/components/applications/application-status-badge"
@@ -35,13 +37,7 @@ import { TransitionApplicationDialog } from "@/components/applications/transitio
 import { CohortSelectField } from "@/components/interview-cohorts/cohort-select-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
@@ -77,7 +73,6 @@ import {
 } from "@/api/applications"
 import { bulkAdminProcessApplicants } from "@/api/applicants"
 import { moveApplicationsToCohort } from "@/api/interview-cohorts"
-import { createBroadcast, sendBroadcast } from "@/api/notifications"
 import { useDebounce } from "@/hooks/use-debounce"
 import { invalidateCohortDashboardCaches } from "@/lib/invalidate-cohort-caches"
 import { toast } from "@/lib/toast"
@@ -163,9 +158,7 @@ export function CohortDiterimaPanel({
   const [bulkTglBayarPsikotes, setBulkTglBayarPsikotes] = useState<Date | undefined>(undefined)
   const [isAdvancing, setIsAdvancing] = useState(false)
 
-  const [announcementTitle, setAnnouncementTitle] = useState("")
-  const [announcementBody, setAnnouncementBody] = useState("")
-  const [confirmAnnouncementOpen, setConfirmAnnouncementOpen] = useState(false)
+  const [messageDialogOpen, setMessageDialogOpen] = useState(false)
 
   const [moveDialogOpen, setMoveDialogOpen] = useState(false)
   const [moveTargetCohortId, setMoveTargetCohortId] = useState<number | null>(null)
@@ -401,29 +394,21 @@ export function CohortDiterimaPanel({
     })
   }
 
-  const selectedRecipientIds = useMemo(() => {
-    const ids = new Set<number>()
-    for (const appId of selectedAppIds) {
-      const meta = selectionMetaRef.current.get(appId)
-      if (meta != null) ids.add(meta.applicantUser)
-    }
-    return Array.from(ids)
-  }, [selectedAppIds])
-
-  const selectedRecipientNames = useMemo(() => {
-    const names: string[] = []
-    for (const appId of selectedAppIds) {
-      const meta = selectionMetaRef.current.get(appId)
-      if (meta?.name) names.push(meta.name)
-    }
-    return names
-  }, [selectedAppIds])
-
-  const enableAcceptedAnnouncement = !onDiterimaSubStep
-  const canSendAnnouncement =
-    selectedRecipientIds.length > 0 &&
-    announcementTitle.trim().length > 0 &&
-    announcementBody.trim().length > 0
+  // "Kirim Pesan" goes to whichever table selection is active: the sub-tahapan
+  // tabs and the "Semua Tahapan" tab keep separate selections.
+  const messageSelection = onDiterimaSubStep ? selectedAdvanceAppIds : selectedAppIds
+  const messageRecipients = useMemo(
+    () =>
+      Array.from(messageSelection, (appId) => ({
+        id: appId,
+        name: selectionMetaRef.current.get(appId)?.name || `Pelamar #${appId}`,
+      })),
+    [messageSelection]
+  )
+  const clearMessageSelection = () => {
+    if (onDiterimaSubStep) setSelectedAdvanceAppIds(new Set())
+    else setSelectedAppIds(new Set())
+  }
 
   const invalidate = useCallback(() => {
     invalidateCohortDashboardCaches(queryClient, { cohortId, jobId })
@@ -573,40 +558,6 @@ export function CohortDiterimaPanel({
   const canApplyBulkFwcms =
     selectedAdvanceAppIds.size > 0 && !!(bulkTglFwcmPsikotes || bulkTglBayarPsikotes)
 
-  const sendAnnouncementMutation = useMutation({
-    mutationFn: async () => {
-      const created = await createBroadcast({
-        title: announcementTitle.trim(),
-        message: announcementBody.trim(),
-        notification_type: "BROADCAST",
-        priority: "NORMAL",
-        recipient_config: {
-          selection_type: "users",
-          user_ids: selectedRecipientIds,
-        },
-        send_email: false,
-        send_in_app: true,
-        send_push: true,
-      })
-      return sendBroadcast(created.id)
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["broadcasts"] })
-      toast.success(
-        "Pengumuman dikirim",
-        `Pengumuman dikirim ke ${selectedRecipientIds.length} pelamar terpilih.`
-      )
-      setConfirmAnnouncementOpen(false)
-      setAnnouncementTitle("")
-      setAnnouncementBody("")
-      setSelectedAppIds(new Set())
-    },
-    onError: (err: unknown) => {
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-      toast.error("Gagal mengirim pengumuman", detail ?? "Coba lagi nanti.")
-    },
-  })
-
   const runMoveToCohort = async () => {
     const ids = Array.from(selectedAppIds)
     if (!ids.length || moveTargetCohortId == null) return
@@ -671,8 +622,8 @@ export function CohortDiterimaPanel({
     }
   }
 
-  const showCheckboxCol =
-    (enableAcceptedAnnouncement && !onDiterimaSubStep) || onDiterimaSubStep
+  // Both "Semua Tahapan" and the sub-tahapan tabs have row selection.
+  const showCheckboxCol = true
 
   const actionsCell = (app: JobApplication) => (
     <div className="flex items-center justify-end gap-0.5">
@@ -734,68 +685,6 @@ export function CohortDiterimaPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      {enableAcceptedAnnouncement && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Pengumuman Tahap Diterima</CardTitle>
-            <CardDescription>
-              Gunakan centang pada tabel untuk memilih penerima, lalu kirim pengumuman hanya ke
-              pelamar yang dipilih (tab Semua Tahapan).
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="space-y-1.5 md:col-span-2">
-                <Label htmlFor="cohort-diterima-announcement-title">Judul</Label>
-                <Input
-                  id="cohort-diterima-announcement-title"
-                  value={announcementTitle}
-                  onChange={(e) => setAnnouncementTitle(e.target.value)}
-                  placeholder="Contoh: Pengumpulan dokumen tahap diterima"
-                  maxLength={200}
-                />
-              </div>
-              <div className="space-y-1.5 md:col-span-2">
-                <Label htmlFor="cohort-diterima-announcement-body">Isi pengumuman</Label>
-                <Textarea
-                  id="cohort-diterima-announcement-body"
-                  value={announcementBody}
-                  onChange={(e) => setAnnouncementBody(e.target.value)}
-                  rows={4}
-                  maxLength={3000}
-                  placeholder="Tulis isi pengumuman untuk pelamar terpilih..."
-                />
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">
-                {selectedRecipientIds.length} pelamar terpilih
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                className="cursor-pointer"
-                disabled={!canSendAnnouncement || sendAnnouncementMutation.isPending}
-                onClick={() => setConfirmAnnouncementOpen(true)}
-              >
-                {sendAnnouncementMutation.isPending ? "Mengirim..." : "Kirim Pengumuman"}
-              </Button>
-            </div>
-            {selectedRecipientNames.length > 0 && (
-              <div className="rounded-md border bg-muted/30 p-3">
-                <p className="mb-1 text-xs font-medium text-foreground">Preview penerima:</p>
-                <p className="text-xs text-muted-foreground">
-                  {selectedRecipientNames.slice(0, 8).join(", ")}
-                  {selectedRecipientNames.length > 8
-                    ? `, dan ${selectedRecipientNames.length - 8} pelamar lainnya`
-                    : ""}
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-3">
         <Button
           size="sm"
@@ -806,6 +695,17 @@ export function CohortDiterimaPanel({
         >
           <IconArrowsRightLeft className="mr-2 size-4" />
           Pindah ke Sesi Lain ({selectedAppIds.size} dipilih)
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="cursor-pointer"
+          disabled={messageRecipients.length === 0}
+          onClick={() => setMessageDialogOpen(true)}
+          title="Kirim pesan/notifikasi (mis. link grup WhatsApp) ke pelamar terpilih"
+        >
+          <IconMessage className="mr-2 size-4" />
+          Kirim Pesan ({messageRecipients.length} dipilih)
         </Button>
         <span className="text-muted-foreground text-xs">
           Pilih baris di tabel, lalu pindahkan ke sesi interview lain untuk lowongan ini (status
@@ -1510,27 +1410,14 @@ export function CohortDiterimaPanel({
         }}
       />
 
-      <Dialog open={confirmAnnouncementOpen} onOpenChange={setConfirmAnnouncementOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Kirim pengumuman?</DialogTitle>
-            <DialogDescription>
-              Pengumuman akan dikirim ke {selectedRecipientIds.length} pelamar terpilih.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmAnnouncementOpen(false)}>
-              Batal
-            </Button>
-            <Button
-              onClick={() => sendAnnouncementMutation.mutate()}
-              disabled={sendAnnouncementMutation.isPending}
-            >
-              {sendAnnouncementMutation.isPending ? "Mengirim..." : "Kirim"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <SendSelectedMessageDialog
+        target={{ kind: "cohort", cohortId }}
+        recipients={messageRecipients}
+        open={messageDialogOpen}
+        onOpenChange={setMessageDialogOpen}
+        onSent={clearMessageSelection}
+        template="interview_diterima"
+      />
 
       <Dialog open={confirmBulkOpen} onOpenChange={setConfirmBulkOpen}>
         <DialogContent>

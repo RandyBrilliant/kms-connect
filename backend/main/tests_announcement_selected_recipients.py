@@ -7,7 +7,13 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from account.models import ApplicantProfile, CustomUser, UserRole
-from main.models import ApplicationStatus, JobApplication, LamaranBatch, LowonganKerja
+from main.models import (
+    ApplicationStatus,
+    InterviewCohort,
+    JobApplication,
+    LamaranBatch,
+    LowonganKerja,
+)
 
 
 class SelectedRecipientsAnnouncementTests(TestCase):
@@ -132,3 +138,38 @@ class SelectedRecipientsAnnouncementTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.json()["data"]["recipient_count"], 2)
+
+    def test_cohort_announcement_to_picked_accepted_applicants(self):
+        cohort = InterviewCohort.objects.create(job=self.job, name="Sesi 1")
+        for app in self.apps:
+            app.interview_cohort = cohort
+            app.status = ApplicationStatus.DITERIMA
+            app.save(update_fields=["interview_cohort", "status"])
+
+        with mock.patch(
+            "account.services.notification_dispatcher.dispatch_bulk"
+        ) as dispatch_mock:
+            resp = self.admin_client.post(
+                reverse("main:interview-cohort-announcements", kwargs={"pk": cohort.pk}),
+                {
+                    "title": "Undangan Grup WhatsApp",
+                    "body": "Gabung: https://chat.whatsapp.com/xyz",
+                    "recipient_config": {
+                        "selection_type": "applications",
+                        "application_ids": [self.apps[1].pk],
+                    },
+                },
+                format="json",
+            )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        dispatch_mock.assert_called_once()
+        self.assertEqual(
+            [u.pk for u in dispatch_mock.call_args.kwargs["users"]], [self.users[1].pk]
+        )
+
+        seen = [a for a in self._applicant_announcements(1) if a["kind"] == "cohort"]
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0]["recipient_config"], {"selection_type": "applications"})
+        self.assertEqual(
+            [a for a in self._applicant_announcements(0) if a["kind"] == "cohort"], []
+        )
