@@ -257,12 +257,17 @@ import type { ApplicationStatus } from "@/types/job-applications"
  * Used for early-stage communication (PRA_SELEKSI / INTERVIEW)
  * instead of individual chat threads.
  */
-export type BatchAnnouncementRecipientSelection = "all_active" | "statuses"
+export type BatchAnnouncementRecipientSelection =
+  | "all_active"
+  | "statuses"
+  | "applications"
 
 export interface BatchAnnouncementRecipientConfig {
   selection_type: BatchAnnouncementRecipientSelection
   /** Required when selection_type is "statuses" */
   statuses?: ApplicationStatus[]
+  /** Required when selection_type is "applications": applicants the admin picked (max 500). */
+  application_ids?: number[]
 }
 
 export interface BatchAnnouncement {

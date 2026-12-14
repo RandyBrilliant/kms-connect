@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../config/colors.dart';
+import '../../../../core/widgets/linkified_text.dart';
 import '../../data/providers/notification_provider.dart';
 import '../../domain/models/app_notification.dart';
 import '../delete_undo_snackbar.dart';
@@ -460,7 +461,7 @@ class _DetailBody extends StatelessWidget {
                 ),
               ],
             ),
-            child: SelectableText(
+            child: LinkifiedText(
               notification.message,
               style: textTheme.bodyLarge?.copyWith(
                 color: AppColors.textDark,

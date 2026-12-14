@@ -21,7 +21,10 @@ from .models import (
     LamaranBatch,
 )
 
-VALID_SELECTION_TYPES = frozenset({"all_active", "statuses"})
+VALID_SELECTION_TYPES = frozenset({"all_active", "statuses", "applications"})
+
+# Max applications an admin can hand-pick for one announcement.
+MAX_SELECTED_APPLICATIONS = 500
 
 
 def default_recipient_config() -> dict[str, Any]:
@@ -49,7 +52,36 @@ def validate_recipient_config(config: dict[str, Any]) -> tuple[bool, str]:
         if invalid:
             return False, f"Tahapan tidak valid: {', '.join(invalid)}"
 
+    if selection == "applications":
+        ids = config.get("application_ids")
+        if not isinstance(ids, list) or len(ids) == 0:
+            return False, "application_ids harus berupa array berisi minimal satu lamaran."
+        if any(isinstance(i, bool) or not isinstance(i, int) or i < 1 for i in ids):
+            return False, "application_ids harus berisi ID lamaran yang valid."
+        if len(set(ids)) > MAX_SELECTED_APPLICATIONS:
+            return False, f"Maksimal {MAX_SELECTED_APPLICATIONS} pelamar per pengumuman."
+
     return True, ""
+
+
+def normalize_recipient_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Return a validated config in canonical form (deduped application_ids)."""
+    if config.get("selection_type") == "applications":
+        return {
+            "selection_type": "applications",
+            "application_ids": list(dict.fromkeys(config["application_ids"])),
+        }
+    return config
+
+
+def public_recipient_config(config: dict[str, Any] | None) -> dict[str, Any] | None:
+    """
+    Recipient config as shown to an applicant: hand-picked lists name other
+    applicants' applications, so only the selection type is exposed.
+    """
+    if config and config.get("selection_type") == "applications":
+        return {"selection_type": "applications"}
+    return config
 
 
 # ---------------------------------------------------------------------------
@@ -75,6 +107,9 @@ def applications_for_recipient_config(
     if selection == "statuses":
         statuses = (config or {}).get("statuses") or []
         return qs.filter(status__in=statuses)
+    if selection == "applications":
+        # Admin hand-picked these applicants, so terminal statuses are kept.
+        return qs.filter(pk__in=(config or {}).get("application_ids") or [])
     return qs.none()
 
 
@@ -123,6 +158,9 @@ def applications_for_cohort_recipient_config(
     if selection == "statuses":
         statuses = (config or {}).get("statuses") or []
         return qs.filter(status__in=statuses)
+    if selection == "applications":
+        # Admin hand-picked these applicants, so terminal statuses are kept.
+        return qs.filter(pk__in=(config or {}).get("application_ids") or [])
     return qs.none()
 
 

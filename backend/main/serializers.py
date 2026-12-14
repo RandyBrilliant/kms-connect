@@ -1319,13 +1319,15 @@ class BatchAnnouncementCreateSerializer(serializers.Serializer):
         required=False,
         help_text=(
             'Penerima: {"selection_type":"all_active"} atau '
-            '{"selection_type":"statuses","statuses":["PRA_SELEKSI","INTERVIEW"]}.'
+            '{"selection_type":"statuses","statuses":["PRA_SELEKSI","INTERVIEW"]} atau '
+            '{"selection_type":"applications","application_ids":[1,2,3]}.'
         ),
     )
 
     def validate(self, attrs):
         from .batch_announcement_recipients import (
             default_recipient_config,
+            normalize_recipient_config,
             validate_recipient_config,
         )
 
@@ -1336,6 +1338,7 @@ class BatchAnnouncementCreateSerializer(serializers.Serializer):
             ok, err = validate_recipient_config(config)
             if not ok:
                 raise serializers.ValidationError({"recipient_config": err})
+            attrs["recipient_config"] = normalize_recipient_config(config)
         return attrs
 
 
@@ -1748,6 +1751,7 @@ class InterviewCohortAnnouncementCreateSerializer(serializers.Serializer):
     def validate(self, attrs):
         from .batch_announcement_recipients import (
             default_recipient_config,
+            normalize_recipient_config,
             validate_recipient_config,
         )
 
@@ -1758,4 +1762,5 @@ class InterviewCohortAnnouncementCreateSerializer(serializers.Serializer):
             ok, err = validate_recipient_config(config)
             if not ok:
                 raise serializers.ValidationError({"recipient_config": err})
+            attrs["recipient_config"] = normalize_recipient_config(config)
         return attrs

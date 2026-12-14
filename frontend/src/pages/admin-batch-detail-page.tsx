@@ -26,6 +26,7 @@ import {
   IconExternalLink,
   IconFileSpreadsheet,
   IconInfoCircle,
+  IconMessage,
   IconMapPin,
   IconSearch,
   IconSend,
@@ -73,6 +74,7 @@ import { ApplicantAdminProcessDialog } from "@/components/applicants/applicant-a
 import { ApplicantDetailPreviewDialog } from "@/components/batches/applicant-detail-preview-dialog"
 import { BatchAssignDialog } from "@/components/batches/batch-assign-dialog"
 import { BatchSelectField } from "@/components/batches/batch-select-field"
+import { BatchSendMessageDialog } from "@/components/batches/batch-send-message-dialog"
 import { CohortSelectField } from "@/components/interview-cohorts/cohort-select-field"
 import {
   Dialog,
@@ -178,6 +180,9 @@ function announcementRecipientSummary(
 ): string {
   if (!cfg || cfg.selection_type === "all_active") {
     return "Semua pelamar aktif (bukan Ditolak/Selesai)"
+  }
+  if (cfg.selection_type === "applications") {
+    return `${cfg.application_ids?.length ?? 0} pelamar terpilih`
   }
   const labels = (cfg.statuses ?? []).map((s) => APPLICATION_STATUS_LABELS[s] ?? s)
   return labels.length ? `Tahapan: ${labels.join(", ")}` : "Tahapan terpilih"
@@ -513,6 +518,7 @@ function BatchStatusTab({
   const [transferCohortId, setTransferCohortId] = useState<number | null>(null)
   const [transferNote, setTransferNote] = useState("")
   const [notifyDialogOpen, setNotifyDialogOpen] = useState(false)
+  const [messageDialogOpen, setMessageDialogOpen] = useState(false)
 
   const { data: jobsForTransfer } = useJobsForQuickAssignQuery(
     transferDialogOpen
@@ -671,6 +677,11 @@ function BatchStatusTab({
       setLoading(false)
     }
   }
+
+  const selectedApps = useMemo(
+    () => apps.filter((a) => selected.has(a.id)),
+    [apps, selected]
+  )
 
   const runRejectSelected = async () => {
     const ids = Array.from(selected)
@@ -976,6 +987,20 @@ function BatchStatusTab({
                 : `Kirim Notifikasi Lulus ke Semua (${notifyTargetIds.length})`}
             </Button>
           )}
+          {(isPendingPraSeleksiTab || isPassedPraSeleksiTab) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="cursor-pointer"
+              disabled={selectedApps.length === 0 || loading}
+              onClick={() => setMessageDialogOpen(true)}
+              title="Kirim pesan/notifikasi (mis. link grup WhatsApp) ke pelamar terpilih"
+            >
+              <IconMessage className="mr-1 size-4" />
+              Kirim Pesan
+              {selectedApps.length > 0 ? ` (${selectedApps.length})` : ""}
+            </Button>
+          )}
           {canMarkPassed && (
             <Button
               size="sm"
@@ -1028,6 +1053,15 @@ function BatchStatusTab({
           )}
         </div>
       )}
+
+      <BatchSendMessageDialog
+        batchId={batchId}
+        recipients={selectedApps}
+        open={messageDialogOpen}
+        onOpenChange={setMessageDialogOpen}
+        onSent={() => setSelected(new Set())}
+        useWhatsappTemplate={isPassedPraSeleksiTab}
+      />
 
       {/* Confirm sending "lulus pra-seleksi" notification */}
       <AlertDialog open={notifyDialogOpen} onOpenChange={setNotifyDialogOpen}>

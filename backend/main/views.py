@@ -2418,6 +2418,7 @@ class ApplicantJobApplicationViewSet(viewsets.ReadOnlyModelViewSet):
         from .batch_announcement_recipients import (
             announcement_visible_for_application,
             cohort_announcement_visible_for_application,
+            public_recipient_config,
         )
 
         items: list[dict] = []
@@ -2456,6 +2457,8 @@ class ApplicantJobApplicationViewSet(viewsets.ReadOnlyModelViewSet):
                 data.setdefault("batch", None)
                 items.append(data)
 
+        for item in items:
+            item["recipient_config"] = public_recipient_config(item.get("recipient_config"))
         items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
         return Response(success_response(data=items))
 

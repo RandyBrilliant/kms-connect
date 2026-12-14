@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../config/colors.dart';
 import '../../../../core/widgets/custom_toast.dart';
+import '../../../../core/widgets/linkified_text.dart';
 import '../../../profile/data/providers/profile_provider.dart';
 import '../../data/providers/job_provider.dart';
 import '../../domain/models/batch_announcement.dart';
@@ -1751,7 +1752,7 @@ class _AnnouncementCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
+            LinkifiedText(
               announcement.body,
               style: GoogleFonts.plusJakartaSans(
                 fontSize: 13,
